@@ -113,7 +113,11 @@ def weak_acid_calculation(calculator):
             Ka = calculator.Ka_from_pKa(pKa)
         else:
             Ka = get_float_input("Enter the Ka value: ")
-            pKa = calculator.pKa_from_Ka(Ka)
+            try:
+                pKa = calculator.pKa_from_Ka(Ka)
+            except ValueError as e:
+                print(f"Error: {e}")
+                return
     
     concentration = get_float_input("Enter the concentration of the weak acid (M): ")
     
@@ -154,7 +158,11 @@ def weak_base_calculation(calculator):
             Kb = calculator.Kb_from_pKb(pKb)
         else:
             Kb = get_float_input("Enter the Kb value: ")
-            pKb = calculator.pKb_from_Kb(Kb)
+            try:
+                pKb = calculator.pKb_from_Kb(Kb)
+            except ValueError as e:
+                print(f"Error: {e}")
+                return
     
     concentration = get_float_input("Enter the concentration of the weak base (M): ")
     
@@ -193,20 +201,24 @@ def henderson_hasselbalch_calculation(calculator):
             pKa = get_float_input("Enter the pKa value: ")
         else:
             Ka = get_float_input("Enter the Ka value: ")
-            pKa = calculator.pKa_from_Ka(Ka)
+            try:
+                pKa = calculator.pKa_from_Ka(Ka)
+            except ValueError as e:
+                print(f"Error: {e}")
+                return
     
     acid_conc = get_float_input("Enter the concentration of weak acid [HA] (M): ")
     base_conc = get_float_input("Enter the concentration of conjugate base [A-] (M): ")
     
     try:
         pH = calculator.henderson_hasselbalch(pKa, acid_conc, base_conc)
-        capacity = calculator.buffer_capacity(acid_conc, base_conc)
+        capacity = calculator.buffer_capacity(acid_conc, base_conc, pKa=pKa)
         print(f"\nResult:")
         print(f"  pKa: {pKa:.2f}")
         print(f"  [HA]: {acid_conc} M")
         print(f"  [A-]: {base_conc} M")
         print(f"  Ratio [A-]/[HA]: {base_conc/acid_conc:.2f}")
-        print(f"  Buffer Capacity: {capacity} M")
+        print(f"  Buffer Capacity: {capacity:.6g} mol/(L·pH)")
         print(f"  pH: {pH:.2f}")
     except ValueError as e:
         print(f"Error: {e}")
@@ -239,7 +251,11 @@ def buffer_preparation_calculation(calculator):
             pKa = get_float_input("Enter the pKa value: ")
         else:
             Ka = get_float_input("Enter the Ka value: ")
-            pKa = calculator.pKa_from_Ka(Ka)
+            try:
+                pKa = calculator.pKa_from_Ka(Ka)
+            except ValueError as e:
+                print(f"Error: {e}")
+                return
     
     target_pH = get_float_input("Enter the target pH: ")
     total_volume = get_float_input("Enter the total volume (L): ")

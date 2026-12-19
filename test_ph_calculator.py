@@ -28,6 +28,10 @@ class TestpHCalculator(unittest.TestCase):
         pH = self.calculator.strong_acid_ph(1.0)
         self.assertAlmostEqual(pH, 0.0, places=5)
         
+    def test_strong_acid_ph_dilute(self):
+        """Test dilute strong acid includes water autoionization."""
+        self.assertAlmostEqual(self.calculator.strong_acid_ph(1e-8), 6.9783, places=4)
+
     def test_strong_acid_ph_invalid_input(self):
         """Test strong acid pH calculation with invalid input."""
         with self.assertRaises(ValueError):
@@ -49,6 +53,10 @@ class TestpHCalculator(unittest.TestCase):
         pH = self.calculator.strong_base_ph(1.0)
         self.assertAlmostEqual(pH, 14.0, places=5)
     
+    def test_strong_base_ph_dilute(self):
+        """Test dilute strong base includes water autoionization."""
+        self.assertAlmostEqual(self.calculator.strong_base_ph(1e-8), 7.0217, places=4)
+
     def test_strong_base_ph_invalid_input(self):
         """Test strong base pH calculation with invalid input."""
         with self.assertRaises(ValueError):
@@ -69,6 +77,10 @@ class TestpHCalculator(unittest.TestCase):
         # Expected pH ≈ 3.37
         pH = self.calculator.weak_acid_ph(0.01, Ka)
         self.assertAlmostEqual(pH, 3.37, places=1)
+
+        # Moderate/dilute regimes where sqrt(Ka * C) fails
+        self.assertAlmostEqual(self.calculator.weak_acid_ph(1e-3, 1e-2), 3.0381, places=4)
+        self.assertAlmostEqual(self.calculator.weak_acid_ph(1e-6, 1e-10), 6.9978, places=4)
     
     def test_weak_acid_ph_invalid_input(self):
         """Test weak acid pH calculation with invalid input."""
@@ -92,6 +104,9 @@ class TestpHCalculator(unittest.TestCase):
         # Expected pH ≈ 10.63
         pH = self.calculator.weak_base_ph(0.01, Kb)
         self.assertAlmostEqual(pH, 10.63, places=1)
+
+        self.assertAlmostEqual(self.calculator.weak_base_ph(1e-3, 1e-2), 14.0 - 3.0381, places=4)
+        self.assertAlmostEqual(self.calculator.weak_base_ph(1e-6, 1e-10), 14.0 - 6.9978, places=4)
     
     def test_weak_base_ph_invalid_input(self):
         """Test weak base pH calculation with invalid input."""
@@ -103,21 +118,22 @@ class TestpHCalculator(unittest.TestCase):
             self.calculator.weak_base_ph(-0.1, 1.8e-5)
     
     def test_henderson_hasselbalch(self):
-        """Test Henderson-Hasselbalch equation."""
-        # Test case 1: Equal concentrations, pH should equal pKa
+        """Test exact charge-balance buffer pH calculation."""
+        # Test case 1: Equal concentrations near 0.1 M stay close to pKa
         pKa = 4.76
         pH = self.calculator.henderson_hasselbalch(pKa, 0.1, 0.1)
-        self.assertAlmostEqual(pH, pKa, places=5)
-        
+        self.assertAlmostEqual(pH, 4.7602, places=4)
+
         # Test case 2: Base concentration 10x acid concentration
-        # pH = pKa + log(10) = pKa + 1
         pH = self.calculator.henderson_hasselbalch(pKa, 0.1, 1.0)
-        self.assertAlmostEqual(pH, pKa + 1, places=5)
-        
+        self.assertAlmostEqual(pH, pKa + 1, places=4)
+
         # Test case 3: Acid concentration 10x base concentration
-        # pH = pKa + log(0.1) = pKa - 1
         pH = self.calculator.henderson_hasselbalch(pKa, 1.0, 0.1)
-        self.assertAlmostEqual(pH, pKa - 1, places=5)
+        self.assertAlmostEqual(pH, pKa - 1, places=2)
+
+        # Test case 4: Stronger/dilute buffer deviates significantly from ideal HH
+        self.assertAlmostEqual(self.calculator.henderson_hasselbalch(2.0, 1e-3, 1e-3), 3.0735, places=4)
     
     def test_henderson_hasselbalch_invalid_input(self):
         """Test Henderson-Hasselbalch with invalid input."""
@@ -127,12 +143,24 @@ class TestpHCalculator(unittest.TestCase):
             self.calculator.henderson_hasselbalch(4.76, 0.1, 0)
     
     def test_buffer_capacity(self):
-        """Test buffer capacity calculation."""
-        capacity = self.calculator.buffer_capacity(0.1, 0.1)
-        self.assertAlmostEqual(capacity, 0.2, places=5)
-        
-        capacity = self.calculator.buffer_capacity(0.05, 0.15)
-        self.assertAlmostEqual(capacity, 0.2, places=5)
+        """Test Van Slyke buffer capacity calculation."""
+        capacity = self.calculator.buffer_capacity(0.1, 0.1, pKa=4.76)
+        self.assertAlmostEqual(capacity, 0.11517, places=5)
+
+        capacity = self.calculator.buffer_capacity(0.01, 0.19, pKa=4.76)
+        self.assertAlmostEqual(capacity, 0.021875, places=5)
+
+        capacity = self.calculator.buffer_capacity(0.001, 0.199, pKa=4.76)
+        self.assertAlmostEqual(capacity, 0.002292, places=5)
+
+        # Fallback without pKa computes ln(10) * [HA]*[A-] / ([HA] + [A-])
+        self.assertAlmostEqual(self.calculator.buffer_capacity(0.1, 0.1), math.log(10.0) * 0.05, places=6)
+        self.assertAlmostEqual(self.calculator.buffer_capacity(0.05, 0.15), math.log(10.0) * 0.0375, places=6)
+
+        with self.assertRaises(ValueError):
+            self.calculator.buffer_capacity(-1.0, -1.0)
+        with self.assertRaises(ValueError):
+            self.calculator.buffer_capacity(-0.1, 0.2, pKa=4.76)
     
     def test_buffer_preparation(self):
         """Test buffer preparation calculation."""
@@ -145,23 +173,41 @@ class TestpHCalculator(unittest.TestCase):
         
         result = self.calculator.buffer_preparation(target_pH, pKa, total_volume, total_concentration)
         
-        # When pH = pKa, concentrations should be equal
-        self.assertAlmostEqual(result['acid_concentration'], 0.1, places=5)
-        self.assertAlmostEqual(result['base_concentration'], 0.1, places=5)
-        self.assertAlmostEqual(result['ratio'], 1.0, places=5)
-        self.assertAlmostEqual(result['acid_moles'], 0.1, places=5)
-        self.assertAlmostEqual(result['base_moles'], 0.1, places=5)
+        # When pH = pKa at 0.2 M, concentrations are close to equal and recover target pH
+        self.assertAlmostEqual(result['acid_concentration'], 0.1, places=4)
+        self.assertAlmostEqual(result['base_concentration'], 0.1, places=4)
+        self.assertAlmostEqual(result['ratio'], 1.0, places=3)
+        self.assertAlmostEqual(result['acid_moles'], 0.1, places=4)
+        self.assertAlmostEqual(result['base_moles'], 0.1, places=4)
+        self.assertAlmostEqual(
+            self.calculator.henderson_hasselbalch(pKa, result['acid_concentration'], result['base_concentration']),
+            target_pH,
+            places=6,
+        )
         
-        # Test case 2: pH = pKa + 1 (base concentration should be 10x acid)
+        # Test case 2: pH = pKa + 1
         target_pH = pKa + 1
         result = self.calculator.buffer_preparation(target_pH, pKa, total_volume, total_concentration)
         
-        # Ratio should be 10
-        self.assertAlmostEqual(result['ratio'], 10.0, places=5)
-        # Base should be ~0.182 M, acid should be ~0.018 M
-        self.assertAlmostEqual(result['base_concentration'] / result['acid_concentration'], 10.0, places=5)
-        self.assertAlmostEqual(result['acid_concentration'] + result['base_concentration'], 
-                              total_concentration, places=5)
+        self.assertAlmostEqual(result['ratio'], 10.0, places=2)
+        self.assertAlmostEqual(result['base_concentration'] / result['acid_concentration'], result['ratio'], places=6)
+        self.assertAlmostEqual(result['acid_concentration'] + result['base_concentration'],
+                              total_concentration, places=6)
+        self.assertAlmostEqual(
+            self.calculator.henderson_hasselbalch(pKa, result['acid_concentration'], result['base_concentration']),
+            target_pH,
+            places=6,
+        )
+
+        # Test case 3: Low target pH achievable only with added strong acid must raise ValueError
+        with self.assertRaises(ValueError):
+            self.calculator.buffer_preparation(2.0, 4.76, 1.0, 0.01)
+
+        # Test case 4: Extreme target pH must not overflow
+        with self.assertRaises(ValueError):
+            self.calculator.buffer_preparation(1000.0, 4.76, 1.0, 0.1)
+        with self.assertRaises(ValueError):
+            self.calculator.buffer_preparation(-1000.0, 4.76, 1.0, 0.1)
     
     def test_buffer_preparation_invalid_input(self):
         """Test buffer preparation with invalid input."""
